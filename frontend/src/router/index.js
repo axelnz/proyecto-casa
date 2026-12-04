@@ -5,8 +5,6 @@ import { useAuthStore } from '../stores/authStore';
 const LoginView = () => import('../views/LoginView.vue');
 const DashboardView = () => import('../views/DashboardView.vue');
 const UsersView = () => import('../views/UsersView.vue');
-const MonthsView = () => import('../views/MonthsView.vue');
-const ExpensesView = () => import('../views/ExpensesView.vue');
 const ImportView = () => import('../views/ImportView.vue');
 const LoansView = () => import('../views/LoansView.vue');
 const ConceptsView = () => import('../views/ConceptsView.vue');
@@ -45,13 +43,11 @@ const routes = [
       },
       {
         path: 'months',
-        name: 'Months',
-        component: MonthsView
+        redirect: '/'
       },
       {
         path: 'expenses',
-        name: 'Expenses',
-        component: ExpensesView
+        redirect: '/'
       },
       {
         path: 'import',
