@@ -4,6 +4,7 @@ import { useTableSort } from '../composables/useTableSort';
 import { ref, computed, onMounted } from 'vue';
 import { useAuthStore } from '../stores/authStore';
 import MoneyInput from '../components/MoneyInput.vue';
+import { normalizeMoney } from '../utils/formatters';
 import api from '../api/axios';
 
 const authStore = useAuthStore();
@@ -125,7 +126,7 @@ const openFundModal = () => {
 const saveFund = async () => {
   try {
     await api.put('/fund/fund', {
-      total_amount: parseFloat(String(fundForm.value.total_amount).replace(/\./g, '').replace(',', '.')),
+      total_amount: normalizeMoney(fundForm.value.total_amount),
       description: fundForm.value.description,
     });
     await fetchAll();
@@ -159,10 +160,9 @@ const openEditMovement = (m) => {
 };
 
 const saveMovement = async () => {
-  const rawAmount = String(movementForm.value.amount).replace(/\./g, '').replace(',', '.');
   const body = {
     ...movementForm.value,
-    amount: parseFloat(rawAmount),
+    amount: normalizeMoney(movementForm.value.amount),
   };
 
   try {
