@@ -5,6 +5,12 @@ const resolveConfigId = async (month, year) => {
     return await MonthModel.findByMonthAndYear(month, year);
 };
 
+const isDateInPeriod = (dateStr, month, year) => {
+    if (!dateStr || typeof dateStr !== 'string') return false;
+    const expectedPrefix = `${year}-${String(month).padStart(2, '0')}`;
+    return dateStr.slice(0, 7) === expectedPrefix;
+};
+
 const getExpenses = async (req, res) => {
     try {
         const { month, year } = req.query;
@@ -35,6 +41,9 @@ const createExpense = async (req, res) => {
         const config = await resolveConfigId(month, year);
         if (!config) return res.status(400).json({ error: 'El periodo mensual no ha sido aperturado' });
         if (config.status !== 'open') return res.status(403).json({ error: 'Periodo cerrado. No se admiten nuevos tickets de gasto.' });
+        if (!isDateInPeriod(date, month, year)) {
+            return res.status(400).json({ error: `La fecha del ticket debe pertenecer al período ${month}/${year}.` });
+        }
 
         const expenseData = {
             created_by_user_id: req.user.id, // Seguridad primaria: inyectado por Token, jamás por body.
@@ -63,6 +72,9 @@ const updateExpense = async (req, res) => {
 
         const config = await MonthModel.findById(expense.monthly_config_id);
         if (config.status !== 'open') return res.status(403).json({ error: 'Periodo cerrado. Edición bloqueada.' });
+        if (date && !isDateInPeriod(date, config.month, config.year)) {
+            return res.status(400).json({ error: `La fecha del ticket debe pertenecer al período ${config.month}/${config.year}.` });
+        }
 
         // Validador de Autoría vs God Mode (Admin)
         if (req.user.role !== 'admin' && expense.created_by_user_id !== req.user.id) {

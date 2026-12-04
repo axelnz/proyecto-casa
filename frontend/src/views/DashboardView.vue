@@ -155,6 +155,27 @@ onMounted(() => {
   loadDashboard();
 });
 
+const periodDateMin = computed(() => {
+  const m = String(selectedMonth.value).padStart(2, '0');
+  return `${selectedYear.value}-${m}-01T00:00`;
+});
+
+const periodDateMax = computed(() => {
+  const m = String(selectedMonth.value).padStart(2, '0');
+  const lastDay = new Date(selectedYear.value, selectedMonth.value, 0).getDate();
+  return `${selectedYear.value}-${m}-${String(lastDay).padStart(2, '0')}T23:59`;
+});
+
+const getDefaultDateForPeriod = () => {
+  const now = new Date();
+  const lastDay = new Date(selectedYear.value, selectedMonth.value, 0).getDate();
+  const day = String(Math.min(now.getDate(), lastDay)).padStart(2, '0');
+  const month = String(selectedMonth.value).padStart(2, '0');
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  return `${selectedYear.value}-${month}-${day}T${hours}:${minutes}`;
+};
+
 // Gastos Action
 const openExpenseModal = () => {
   isEditingExpense.value = false;
@@ -162,7 +183,7 @@ const openExpenseModal = () => {
   expenseForm.value = { 
     amount: '', 
     description: '', 
-    date: getLocalISOString(), 
+    date: getDefaultDateForPeriod(), 
     assigned_to_user_id: authStore.currentUser?.id,
     concept_id: null
   };
@@ -213,6 +234,14 @@ const handleDeleteExpense = async () => {
 };
 
 const saveExpense = async () => {
+  if (expenseForm.value.date < periodDateMin.value || expenseForm.value.date > periodDateMax.value) {
+    alertModal.value = {
+      show: true,
+      title: 'Fecha inválida',
+      message: `La fecha del ticket debe pertenecer al período ${selectedMonth.value} / ${selectedYear.value}.`
+    };
+    return;
+  }
   submittingExpense.value = true;
   try {
     if (isEditingExpense.value && editingExpenseId.value) {
@@ -658,7 +687,7 @@ const { sort, toggleSort, sortedRows } = useTableSort(() => expensesList.value |
             <!-- 4. Fecha -->
             <div class="form-group">
               <label>Fecha del Ticket</label>
-              <input v-model="expenseForm.date" type="datetime-local" required />
+              <input v-model="expenseForm.date" type="datetime-local" :min="periodDateMin" :max="periodDateMax" required />
             </div>
 
             <!-- 5. Responsable -->
