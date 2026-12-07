@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const {
     getFund, upsertFund,
+    getSources, createSource, updateSource, deleteSource,
     getCategories, createCategory, updateCategory, deleteCategory,
     getMovements, createMovement, updateMovement, deleteMovement,
 } = require('../controllers/fundController');
@@ -12,6 +13,12 @@ router.use(requireAuth);
 // Fondo (saldo total)
 router.get('/fund', getFund);
 router.put('/fund', upsertFund);
+
+// Fuentes / Préstamos
+router.get('/sources', getSources);
+router.post('/sources', createSource);
+router.put('/sources/:id', updateSource);
+router.delete('/sources/:id', deleteSource);
 
 // Categorías
 router.get('/categories', getCategories);

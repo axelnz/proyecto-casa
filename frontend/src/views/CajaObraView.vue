@@ -11,6 +11,7 @@ const authStore = useAuthStore();
 
 // ─── Estado ───────────────────────────────────────────────────────────────────
 const fund = ref({ total_amount: 0, description: '' });
+const sources = ref([]);
 const categories = ref([]);
 const movements = ref([]);
 const loading = ref(true);
@@ -19,10 +20,12 @@ const error = ref('');
 // Modal estados
 const showMovementModal = ref(false);
 const showCategoryModal = ref(false);
+const showSourceModal = ref(false);
 const showFundModal = ref(false);
 const showDeleteConfirm = ref(false);
 const editingMovement = ref(null);
 const editingCategory = ref(null);
+const editingSource = ref(null);
 const deletingItem = ref(null);
 const deleteType = ref('');
 const activeTab = ref('movements'); // 'movements' | 'categories'
@@ -33,25 +36,54 @@ const movementForm = ref({
   description: '',
   date: new Date().toISOString().split('T')[0],
   category_id: '',
+  source_id: '',
 });
 
 // Formulario categoría
 const categoryForm = ref({ name: '', color: '#3B82F6' });
 
+// Formulario fuente / préstamo
+const sourceForm = ref({ name: '', total_amount: '', description: '' });
+
 // Formulario fondo
 const fundForm = ref({ total_amount: '', description: '' });
 
 // ─── Computed ─────────────────────────────────────────────────────────────────
+const totalFundAmount = computed(() => {
+  if (sources.value.length > 0) {
+    return sources.value.reduce((acc, s) => acc + parseFloat(s.total_amount || 0), 0);
+  }
+  return parseFloat(fund.value.total_amount || 0);
+});
 const totalSpent = computed(() =>
   movements.value.reduce((acc, m) => acc + parseFloat(m.amount || 0), 0)
 );
 const totalAvailable = computed(() =>
-  parseFloat(fund.value.total_amount || 0) - totalSpent.value
+  totalFundAmount.value - totalSpent.value
 );
 const usagePercent = computed(() => {
-  const total = parseFloat(fund.value.total_amount || 0);
-  if (total === 0) return 0;
-  return Math.min(100, (totalSpent.value / total) * 100);
+  if (totalFundAmount.value === 0) return 0;
+  return Math.min(100, (totalSpent.value / totalFundAmount.value) * 100);
+});
+
+const sourcesWithStats = computed(() =>
+  sources.value.map(s => {
+    const total = parseFloat(s.total_amount || 0);
+    const spent = movements.value
+      .filter(m => Number(m.source_id) === Number(s.id))
+      .reduce((acc, m) => acc + parseFloat(m.amount || 0), 0);
+    const available = total - spent;
+    const pct = total > 0 ? Math.min(100, (spent / total) * 100) : 0;
+    return { ...s, total, spent, available, pct };
+  })
+);
+
+const unassignedStats = computed(() => {
+  const list = movements.value.filter(m => !m.source_id);
+  return {
+    count: list.length,
+    total: list.reduce((acc, m) => acc + parseFloat(m.amount || 0), 0)
+  };
 });
 
 const spentByCategory = computed(() => {
@@ -66,23 +98,30 @@ const spentByCategory = computed(() => {
   return Object.values(map).sort((a, b) => b.total - a.total);
 });
 
-const movementsFiltered = computed(() => {
-  if (!filterCategory.value) return movements.value;
-  return movements.value.filter(m => m.category_id == filterCategory.value);
-});
-
 const filterCategory = ref('');
+const filterSource = ref('');
+
+const movementsFiltered = computed(() => {
+  return movements.value.filter(m => {
+    if (filterCategory.value && m.category_id != filterCategory.value) return false;
+    if (filterSource.value === 'unassigned') return !m.source_id;
+    if (filterSource.value && m.source_id != filterSource.value) return false;
+    return true;
+  });
+});
 
 const fetchAll = async () => {
   loading.value = true;
   error.value = '';
   try {
-    const [fundRes, catsRes, movRes] = await Promise.all([
+    const [fundRes, sourcesRes, catsRes, movRes] = await Promise.all([
       api.get('/fund/fund'),
+      api.get('/fund/sources'),
       api.get('/fund/categories'),
       api.get('/fund/movements'),
     ]);
     fund.value = fundRes.data;
+    sources.value = sourcesRes.data;
     categories.value = catsRes.data;
     movements.value = movRes.data;
   } catch (e) {
@@ -136,6 +175,49 @@ const saveFund = async () => {
   }
 };
 
+// ─── Fuentes / Préstamos ──────────────────────────────────────────────────────
+const getDefaultSourceId = () => {
+  const firstWithBalance = sourcesWithStats.value.find(s => s.available > 0);
+  if (firstWithBalance) return firstWithBalance.id;
+  return sources.value[0]?.id || '';
+};
+
+const openNewSource = () => {
+  editingSource.value = null;
+  sourceForm.value = { name: '', total_amount: '', description: '' };
+  showSourceModal.value = true;
+};
+
+const openEditSource = (s) => {
+  editingSource.value = s;
+  sourceForm.value = {
+    name: s.name,
+    total_amount: s.total_amount,
+    description: s.description || '',
+  };
+  showSourceModal.value = true;
+};
+
+const saveSource = async () => {
+  if (!sourceForm.value.name.trim()) return;
+  try {
+    const body = {
+      name: sourceForm.value.name.trim(),
+      total_amount: normalizeMoney(sourceForm.value.total_amount),
+      description: sourceForm.value.description,
+    };
+    if (editingSource.value) {
+      await api.put(`/fund/sources/${editingSource.value.id}`, body);
+    } else {
+      await api.post('/fund/sources', body);
+    }
+    await fetchAll();
+    showSourceModal.value = false;
+  } catch {
+    alert('Error al guardar el préstamo.');
+  }
+};
+
 // ─── Movimientos ──────────────────────────────────────────────────────────────
 const openNewMovement = () => {
   editingMovement.value = null;
@@ -144,6 +226,7 @@ const openNewMovement = () => {
     description: '',
     date: new Date().toISOString().split('T')[0],
     category_id: categories.value[0]?.id || '',
+    source_id: getDefaultSourceId(),
   };
   showMovementModal.value = true;
 };
@@ -155,6 +238,7 @@ const openEditMovement = (m) => {
     description: m.description,
     date: m.date?.split('T')[0] || m.date,
     category_id: m.category_id || '',
+    source_id: m.source_id || '',
   };
   showMovementModal.value = true;
 };
@@ -220,9 +304,9 @@ const confirmDelete = (item, type) => {
 
 const executeDelete = async () => {
   try {
-    const url = deleteType.value === 'movement'
-      ? `/fund/movements/${deletingItem.value.id}`
-      : `/fund/categories/${deletingItem.value.id}`;
+    let url = `/fund/categories/${deletingItem.value.id}`;
+    if (deleteType.value === 'movement') url = `/fund/movements/${deletingItem.value.id}`;
+    if (deleteType.value === 'source') url = `/fund/sources/${deletingItem.value.id}`;
     await api.delete(url);
     await fetchAll();
     showDeleteConfirm.value = false;
@@ -233,6 +317,7 @@ const executeDelete = async () => {
 const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
   date: { type: 'date' },
   category_name: { value: row => row.category_name || 'Sin categoría' },
+  source_name: { value: row => row.source_name || 'Sin asignar' },
   amount: { type: 'number' }
 });
 </script>
@@ -246,8 +331,8 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
         <p class="subtitle">Control de saldo para la construcción</p>
       </div>
       <div class="header-actions">
-        <button v-if="authStore.isAdmin" class="btn btn-secondary" @click="openFundModal">
-          ⚙️ Configurar Fondo
+        <button v-if="authStore.isAdmin" class="btn btn-secondary" @click="openNewSource">
+          + Nuevo Préstamo
         </button>
         <button v-if="authStore.isAdmin" class="btn btn-primary" @click="openNewMovement">
           + Nuevo Gasto
@@ -268,7 +353,7 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
           <div class="card-icon">💰</div>
           <div class="card-info">
             <span class="card-label">Fondo Total</span>
-            <span class="card-value">{{ formatMoney(fund.total_amount) }}</span>
+            <span class="card-value">{{ formatMoney(totalFundAmount) }}</span>
           </div>
         </div>
         <div class="summary-card card-spent">
@@ -311,6 +396,51 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
         </div>
       </div>
 
+      <!-- Bolsillos / Préstamos -->
+      <div v-if="sourcesWithStats.length || unassignedStats.count > 0" class="sources-section">
+        <div class="sources-grid">
+          <div
+            v-for="s in sourcesWithStats"
+            :key="s.id"
+            :class="['source-card', { active: filterSource == s.id, exhausted: s.available <= 0 }]"
+            @click="filterSource = filterSource == s.id ? '' : s.id"
+          >
+            <div class="source-card-top">
+              <div class="source-title-wrap">
+                <span class="source-name">{{ s.name }}</span>
+                <span v-if="s.available <= 0" class="source-badge exhausted">Agotado</span>
+              </div>
+              <div v-if="authStore.isAdmin" class="source-actions" @click.stop>
+                <button class="action-btn edit" @click="openEditSource(s)" title="Editar préstamo">✏️</button>
+                <button class="action-btn delete" @click="confirmDelete(s, 'source')" title="Eliminar préstamo">🗑️</button>
+              </div>
+            </div>
+            <div class="source-amounts">
+              <span>Tope: <b>{{ formatMoney(s.total) }}</b></span>
+              <span>Gastado: <b class="neg">{{ formatMoney(s.spent) }}</b></span>
+              <span>Disp: <b :class="s.available > 0 ? 'pos' : 'neg'">{{ formatMoney(s.available) }}</b></span>
+            </div>
+            <div class="source-progress-bg">
+              <div
+                class="source-progress-fill"
+                :style="{ width: s.pct + '%' }"
+                :class="s.available <= 0 ? 'danger' : s.pct > 75 ? 'warning' : 'ok'"
+              ></div>
+            </div>
+          </div>
+        </div>
+
+        <button
+          v-if="unassignedStats.count > 0"
+          type="button"
+          :class="['unassigned-pill', { active: filterSource === 'unassigned' }]"
+          @click="filterSource = filterSource === 'unassigned' ? '' : 'unassigned'"
+        >
+          ⚠️ {{ unassignedStats.count }} gastos sin asignar ({{ formatMoney(unassignedStats.total) }}) —
+          {{ filterSource === 'unassigned' ? 'Mostrar todos' : 'Filtrar para asignar' }}
+        </button>
+      </div>
+
       <!-- Tabs: Movimientos / Categorías -->
       <div class="tabs">
         <button
@@ -329,6 +459,11 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
       <div v-if="activeTab === 'movements'">
         <!-- Filtro -->
         <div class="filter-bar">
+          <select v-model="filterSource" class="form-select">
+            <option value="">Todos los préstamos</option>
+            <option value="unassigned">Sin asignar</option>
+            <option v-for="s in sources" :key="s.id" :value="s.id">{{ s.name }}</option>
+          </select>
           <select v-model="filterCategory" class="form-select">
             <option value="">Todas las categorías</option>
             <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
@@ -347,6 +482,7 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
               <tr>
                 <SortHeader column="date" label="Fecha" :sort="sort" @sort="toggleSort" />
                 <SortHeader column="description" label="Descripción" :sort="sort" @sort="toggleSort" />
+                <SortHeader column="source_name" label="Préstamo" :sort="sort" @sort="toggleSort" />
                 <SortHeader column="category_name" label="Categoría" :sort="sort" @sort="toggleSort" />
                 <SortHeader class="text-right" column="amount" label="Importe" :sort="sort" @sort="toggleSort" />
                 <th v-if="authStore.isAdmin" class="text-center">Acciones</th>
@@ -356,6 +492,10 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
               <tr v-for="m in sortedRows" :key="m.id">
                 <td class="date-cell">{{ formatDate(m.date) }}</td>
                 <td class="desc-cell">{{ m.description }}</td>
+                <td>
+                  <span v-if="m.source_name" class="source-tag">{{ m.source_name }}</span>
+                  <span v-else class="source-tag unassigned">Sin asignar</span>
+                </td>
                 <td>
                   <span
                     v-if="m.category_name"
@@ -373,7 +513,7 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
             </tbody>
             <tfoot>
               <tr>
-                <td colspan="3" class="total-label">Total gastado</td>
+                <td colspan="4" class="total-label">Total gastado</td>
                 <td class="text-right total-value">{{ formatMoney(totalSpent) }}</td>
                 <td v-if="authStore.isAdmin"></td>
               </tr>
@@ -468,6 +608,13 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
             <label>Descripción *</label>
             <input v-model="movementForm.description" type="text" class="form-input" placeholder="Ej: Cemento para losa" maxlength="500" />
           </div>
+          <div class="form-group">
+            <label>Préstamo / Fuente</label>
+            <select v-model="movementForm.source_id" class="form-select">
+              <option value="">Sin asignar</option>
+              <option v-for="s in sources" :key="s.id" :value="s.id">{{ s.name }}</option>
+            </select>
+          </div>
           <div class="form-row">
             <div class="form-group">
               <label>Fecha *</label>
@@ -487,6 +634,34 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
           <button class="btn btn-primary" @click="saveMovement">
             {{ editingMovement ? 'Guardar cambios' : 'Registrar gasto' }}
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ MODAL: Préstamo / Fuente ═══ -->
+    <div v-if="showSourceModal" class="modal-overlay" @click.self="showSourceModal = false">
+      <div class="modal-content modal-small">
+        <div class="modal-header">
+          <h2>{{ editingSource ? '✏️ Editar Préstamo' : '+ Nuevo Préstamo' }}</h2>
+          <button class="modal-close" @click="showSourceModal = false">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Nombre *</label>
+            <input v-model="sourceForm.name" type="text" class="form-input" placeholder="Ej: Préstamo Papá" maxlength="120" />
+          </div>
+          <div class="form-group">
+            <label>Monto del préstamo *</label>
+            <MoneyInput v-model="sourceForm.total_amount" placeholder="$ 0" />
+          </div>
+          <div class="form-group">
+            <label>Descripción (opcional)</label>
+            <input v-model="sourceForm.description" type="text" class="form-input" placeholder="Ej: Banco o detalle" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-ghost" @click="showSourceModal = false">Cancelar</button>
+          <button class="btn btn-primary" @click="saveSource">Guardar</button>
         </div>
       </div>
     </div>
@@ -858,10 +1033,38 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
 /* ─── Delete confirm ─── */
 .delete-detail { color: #fff; font-size: 0.95rem; background: #111; border-radius: 8px; padding: 0.75rem 1rem; }
 
+/* ─── Bolsillos / Préstamos ─── */
+.sources-section { margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.sources-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.85rem; }
+.source-card { background: #1A1C1D; border: 1px solid #2A2D30; border-radius: 12px; padding: 0.9rem 1rem; cursor: pointer; transition: 0.15s; display: flex; flex-direction: column; gap: 0.55rem; }
+.source-card:hover { border-color: #444; }
+.source-card.active { border-color: #00FF66; background: rgba(0, 255, 102, 0.05); }
+.source-card-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.source-title-wrap { display: flex; align-items: center; gap: 0.5rem; }
+.source-name { font-weight: 700; color: #FFF; font-size: 0.95rem; }
+.source-badge.exhausted { background: rgba(255, 74, 74, 0.15); color: #FF6B6B; font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 6px; text-transform: uppercase; }
+.source-actions { display: flex; gap: 0.25rem; }
+.source-amounts { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.4rem; font-size: 0.8rem; color: #8A9096; }
+.source-amounts b { color: #E5E7EB; }
+.source-amounts b.pos { color: #00FF66; }
+.source-amounts b.neg { color: #FF6B6B; }
+.source-progress-bg { width: 100%; height: 6px; background: #111; border-radius: 99px; overflow: hidden; }
+.source-progress-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
+.source-progress-fill.ok { background: #00FF66; }
+.source-progress-fill.warning { background: #F59E0B; }
+.source-progress-fill.danger { background: #FF4A4A; }
+
+.unassigned-pill { align-self: flex-start; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #FBBF24; border-radius: 8px; padding: 0.45rem 0.75rem; font-size: 0.82rem; cursor: pointer; transition: 0.15s; }
+.unassigned-pill.active { background: rgba(245, 158, 11, 0.25); border-color: #FBBF24; }
+
+.source-tag { display: inline-block; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600; background: rgba(59, 130, 246, 0.15); color: #60A5FA; border: 1px solid rgba(59, 130, 246, 0.3); white-space: nowrap; }
+.source-tag.unassigned { background: rgba(245, 158, 11, 0.12); color: #FBBF24; border-color: rgba(245, 158, 11, 0.3); }
+
 /* ─── Mobile ─── */
 @media (max-width: 640px) {
   .cat-row { grid-template-columns: 130px 1fr 100px; }
   .form-row { grid-template-columns: 1fr; }
   .header-actions { width: 100%; justify-content: flex-end; }
+  .filter-bar { display: flex; flex-direction: column; gap: 0.5rem; }
 }
 </style>

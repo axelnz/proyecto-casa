@@ -113,13 +113,24 @@ INSERT INTO fund_categories (name, color) VALUES
     ('Otros', '#6B7280')
 ON CONFLICT DO NOTHING;
 
--- 9. Movimientos del fondo (gastos registrados)
+-- 9. Fuentes / Préstamos del fondo de obra
+CREATE TABLE IF NOT EXISTS fund_sources (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    total_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+    description TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 10. Movimientos del fondo (gastos registrados)
 CREATE TABLE IF NOT EXISTS fund_movements (
     id SERIAL PRIMARY KEY,
     amount DECIMAL(15,2) NOT NULL,
     description VARCHAR(500) NOT NULL,
     date DATE NOT NULL,
     category_id INTEGER REFERENCES fund_categories(id) ON DELETE SET NULL,
+    source_id INTEGER REFERENCES fund_sources(id) ON DELETE SET NULL,
     created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
