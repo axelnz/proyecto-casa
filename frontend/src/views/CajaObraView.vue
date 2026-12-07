@@ -509,7 +509,7 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
                   >{{ m.category_name }}</span>
                   <span v-else class="category-badge no-cat">Sin categoría</span>
                 </td>
-                <td class="text-right amount-cell">{{ formatMoney(m.amount) }}</td>
+                <td :class="['text-right', 'amount-cell', { 'positive-amount': parseFloat(m.amount) < 0 }]">{{ formatMoney(m.amount) }}</td>
                 <td v-if="authStore.isAdmin" class="text-center actions-cell">
                   <button class="action-btn edit" @click="openEditMovement(m)" title="Editar">✏️</button>
                   <button class="action-btn delete" @click="confirmDelete(m, 'movement')" title="Eliminar">🗑️</button>
@@ -606,8 +606,8 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
         </div>
         <div class="modal-body">
           <div class="form-group">
-            <label>Importe *</label>
-            <MoneyInput v-model="movementForm.amount" placeholder="$ 0" />
+            <label>Importe * (negativo suma saldo)</label>
+            <MoneyInput v-model="movementForm.amount" allow-negative placeholder="$ 0" />
           </div>
           <div class="form-group">
             <label>Descripción *</label>
@@ -1064,6 +1064,7 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
 
 .source-tag { display: inline-block; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600; background: rgba(59, 130, 246, 0.15); color: #60A5FA; border: 1px solid rgba(59, 130, 246, 0.3); white-space: nowrap; }
 .source-tag.unassigned { background: rgba(245, 158, 11, 0.12); color: #FBBF24; border-color: rgba(245, 158, 11, 0.3); }
+.amount-cell.positive-amount { color: #00FF66; }
 
 /* ─── Mobile ─── */
 @media (max-width: 640px) {

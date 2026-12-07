@@ -21,6 +21,10 @@ const props = defineProps({
   prefix: {
     type: String,
     default: '$ '
+  },
+  allowNegative: {
+    type: Boolean,
+    default: false
   }
 });
 
@@ -35,24 +39,29 @@ const formatToDisplay = (val) => {
   const num = parseFloat(strVal);
   if (isNaN(num)) return '';
 
-  const parts = strVal.split('.');
+  const isNeg = props.allowNegative && num < 0;
+  const absStr = strVal.replace('-', '');
+  const parts = absStr.split('.');
   const intFormatted = parseInt(parts[0] || '0', 10).toLocaleString('es-AR');
+  const sign = isNeg ? '-' : '';
 
   if (parts.length > 1) {
     const decPart = parts[1].slice(0, 2);
-    return `${props.prefix}${intFormatted},${decPart}`;
+    return `${props.prefix}${sign}${intFormatted},${decPart}`;
   }
-  return `${props.prefix}${intFormatted}`;
+  return `${props.prefix}${sign}${intFormatted}`;
 };
 
 // Extraer el valor numérico puro del texto visible
 function parseRawValue(text) {
   if (!text) return '';
+  const isNeg = props.allowNegative && text.includes('-');
   let clean = text.replace(props.prefix, '').replace(/[^0-9,]/g, '');
   if (!clean) return '';
   clean = clean.replace(',', '.');
   const num = parseFloat(clean);
-  return isNaN(num) ? '' : num;
+  if (isNaN(num)) return '';
+  return isNeg ? -num : num;
 }
 
 // Sincronizar displayValue cuando el modelValue cambia externamente (ej: al abrir modal)
@@ -77,8 +86,16 @@ const handleInput = (e) => {
     return;
   }
 
+  const isNeg = props.allowNegative && inputVal.includes('-');
+
   // Conservar solo dígitos y como máximo una coma decimal
   let raw = inputVal.replace(props.prefix, '').replace(/[^0-9,]/g, '');
+
+  if (isNeg && !raw) {
+    displayValue.value = `${props.prefix}-`;
+    emit('update:modelValue', '');
+    return;
+  }
   
   // Evitar múltiples comas
   const commaCount = (raw.match(/,/g) || []).length;
@@ -89,8 +106,9 @@ const handleInput = (e) => {
 
   const parts = raw.split(',');
   const intPart = parts[0] ? parseInt(parts[0], 10).toLocaleString('es-AR') : '0';
+  const sign = isNeg ? '-' : '';
   
-  let formatted = `${props.prefix}${intPart}`;
+  let formatted = `${props.prefix}${sign}${intPart}`;
   
   if (parts.length > 1) {
     const decPart = parts[1].slice(0, 2);
