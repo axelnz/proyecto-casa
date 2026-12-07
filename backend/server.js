@@ -39,15 +39,22 @@ if (process.env.TRUST_PROXY) {
 // Independent limits: waiting for Supabase must not exhaust the login/API quota.
 app.use('/api/system', require('./src/routes/systemRoutes')());
 
-// 3. Rate Limiting: Limitar peticiones para prevenir ataques de fuerza bruta
+// 3. Rate Limiting: Limitar peticiones sin bloquear el uso normal de la SPA
 const apiLimiter = rateLimit({
     keyGenerator: rateLimitKey,
     windowMs: 15 * 60 * 1000, // 15 minutos
-    max: 100, // Límite de 100 peticiones por IP
+    max: 1000, // Límite amplio para uso normal de la app
     message: { error: 'Demasiadas peticiones desde esta IP. Intenta nuevamente en 15 minutos.' }
+});
+const authLimiter = rateLimit({
+    keyGenerator: rateLimitKey,
+    windowMs: 15 * 60 * 1000, // 15 minutos
+    max: 30, // Protección estricta contra fuerza bruta en login
+    message: { error: 'Demasiados intentos de inicio de sesión. Intenta nuevamente en 15 minutos.' }
 });
 // Aplicar rate limiting solo a las rutas de la API
 app.use('/api', apiLimiter);
+app.use('/api/auth/login', authLimiter);
 
 // 4. Parseo de body
 app.use(express.json());

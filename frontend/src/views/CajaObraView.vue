@@ -340,10 +340,15 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
       </div>
     </div>
 
-    <!-- Loading -->
+    <!-- Loading / Error -->
     <div v-if="loading" class="loading-state">
       <div class="spinner"></div>
       <p>Cargando datos...</p>
+    </div>
+
+    <div v-else-if="error" class="empty-state">
+      <p>{{ error }}</p>
+      <button class="btn btn-secondary" @click="fetchAll">Reintentar</button>
     </div>
 
     <div v-else>
