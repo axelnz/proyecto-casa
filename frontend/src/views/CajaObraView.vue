@@ -481,49 +481,84 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
           <button v-if="authStore.isAdmin" class="btn btn-primary" @click="openNewMovement">+ Registrar primer gasto</button>
         </div>
 
-        <div v-else class="movements-table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <SortHeader column="date" label="Fecha" :sort="sort" @sort="toggleSort" />
-                <SortHeader column="description" label="Descripción" :sort="sort" @sort="toggleSort" />
-                <SortHeader column="source_name" label="Préstamo" :sort="sort" @sort="toggleSort" />
-                <SortHeader column="category_name" label="Categoría" :sort="sort" @sort="toggleSort" />
-                <SortHeader class="text-right" column="amount" label="Importe" :sort="sort" @sort="toggleSort" />
-                <th v-if="authStore.isAdmin" class="text-center">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="m in sortedRows" :key="m.id">
-                <td class="date-cell">{{ formatDate(m.date) }}</td>
-                <td class="desc-cell">{{ m.description }}</td>
-                <td>
-                  <span v-if="m.source_name" class="source-tag">{{ m.source_name }}</span>
-                  <span v-else class="source-tag unassigned">Sin asignar</span>
-                </td>
-                <td>
+        <div v-else>
+          <!-- Vista Tabla Desktop -->
+          <div class="movements-table-wrap desktop-only-table">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <SortHeader column="date" label="Fecha" :sort="sort" @sort="toggleSort" />
+                  <SortHeader column="description" label="Descripción" :sort="sort" @sort="toggleSort" />
+                  <SortHeader column="source_name" label="Préstamo" :sort="sort" @sort="toggleSort" />
+                  <SortHeader column="category_name" label="Categoría" :sort="sort" @sort="toggleSort" />
+                  <SortHeader class="text-right" column="amount" label="Importe" :sort="sort" @sort="toggleSort" />
+                  <th v-if="authStore.isAdmin" class="text-center">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="m in sortedRows" :key="m.id">
+                  <td class="date-cell">{{ formatDate(m.date) }}</td>
+                  <td class="desc-cell">{{ m.description }}</td>
+                  <td>
+                    <span v-if="m.source_name" class="source-tag">{{ m.source_name }}</span>
+                    <span v-else class="source-tag unassigned">Sin asignar</span>
+                  </td>
+                  <td>
+                    <span
+                      v-if="m.category_name"
+                      class="category-badge"
+                      :style="{ background: m.category_color + '22', color: m.category_color, borderColor: m.category_color + '55' }"
+                    >{{ m.category_name }}</span>
+                    <span v-else class="category-badge no-cat">Sin categoría</span>
+                  </td>
+                  <td :class="['text-right', 'amount-cell', { 'positive-amount': parseFloat(m.amount) < 0 }]">{{ formatMoney(m.amount) }}</td>
+                  <td v-if="authStore.isAdmin" class="text-center actions-cell">
+                    <button class="action-btn edit" @click="openEditMovement(m)" title="Editar">✏️</button>
+                    <button class="action-btn delete" @click="confirmDelete(m, 'movement')" title="Eliminar">🗑️</button>
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="4" class="total-label">Total gastado</td>
+                  <td class="text-right total-value">{{ formatMoney(totalSpent) }}</td>
+                  <td v-if="authStore.isAdmin"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <!-- Vista Compacta Mobile (igual que Dashboard) -->
+          <div class="mobile-tickets-list">
+            <div v-for="m in sortedRows" :key="'m-' + m.id" class="ticket-row-card">
+              <div class="ticket-line-top">
+                <div class="ticket-main-info">
+                  <span class="t-date">{{ formatDate(m.date).slice(0, 5) }}</span>
                   <span
                     v-if="m.category_name"
-                    class="category-badge"
+                    class="category-badge t-cat"
                     :style="{ background: m.category_color + '22', color: m.category_color, borderColor: m.category_color + '55' }"
                   >{{ m.category_name }}</span>
-                  <span v-else class="category-badge no-cat">Sin categoría</span>
-                </td>
-                <td :class="['text-right', 'amount-cell', { 'positive-amount': parseFloat(m.amount) < 0 }]">{{ formatMoney(m.amount) }}</td>
-                <td v-if="authStore.isAdmin" class="text-center actions-cell">
-                  <button class="action-btn edit" @click="openEditMovement(m)" title="Editar">✏️</button>
-                  <button class="action-btn delete" @click="confirmDelete(m, 'movement')" title="Eliminar">🗑️</button>
-                </td>
-              </tr>
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colspan="4" class="total-label">Total gastado</td>
-                <td class="text-right total-value">{{ formatMoney(totalSpent) }}</td>
-                <td v-if="authStore.isAdmin"></td>
-              </tr>
-            </tfoot>
-          </table>
+                  <span class="t-desc">"{{ m.description }}"</span>
+                </div>
+                <span :class="['t-amount', { 'is-negative': parseFloat(m.amount) < 0 }]">{{ formatMoney(m.amount) }}</span>
+              </div>
+              <div class="ticket-line-bottom">
+                <div class="t-meta">
+                  <span v-if="m.source_name" class="source-tag m-source">{{ m.source_name }}</span>
+                  <span v-else class="source-tag unassigned m-source">Sin asignar</span>
+                </div>
+                <div class="t-actions" v-if="authStore.isAdmin">
+                  <button @click="openEditMovement(m)" class="btn-icon-sm" aria-label="Editar">✏️</button>
+                  <button @click="confirmDelete(m, 'movement')" class="btn-icon-sm btn-del" aria-label="Eliminar">🗑️</button>
+                </div>
+              </div>
+            </div>
+            <div class="mobile-total-bar">
+              <span>Total gastado</span>
+              <b>{{ formatMoney(totalSpent) }}</b>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1066,8 +1101,29 @@ const { sort, toggleSort, sortedRows } = useTableSort(movementsFiltered, {
 .source-tag.unassigned { background: rgba(245, 158, 11, 0.12); color: #FBBF24; border-color: rgba(245, 158, 11, 0.3); }
 .amount-cell.positive-amount { color: #00FF66; }
 
+/* ─── Tickets Mobile (igual que Dashboard) ─── */
+.mobile-tickets-list { display: none; flex-direction: column; gap: 0.55rem; margin-bottom: 1.5rem; }
+.ticket-row-card { background: #1A1C1D; border: 1px solid #2A2C2E; border-radius: 10px; padding: 0.65rem 0.8rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.ticket-line-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.ticket-main-info { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; min-width: 0; flex: 1; }
+.t-date { font-size: 0.75rem; color: #8A9096; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.t-cat { font-size: 0.65rem !important; padding: 0.08rem 0.35rem !important; flex-shrink: 0; }
+.t-desc { font-size: 0.9rem; font-weight: 600; color: #FFF; word-break: break-word; }
+.t-amount { font-size: 0.95rem; font-weight: 700; color: #FFF; white-space: nowrap; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.t-amount.is-negative { color: #00FF66; }
+.ticket-line-bottom { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.t-meta { display: flex; align-items: center; gap: 0.35rem; }
+.m-source { font-size: 0.68rem !important; padding: 0.1rem 0.45rem !important; }
+.t-actions { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+.btn-icon-sm { background: #24272A; border: 1px solid #333; border-radius: 6px; padding: 0.2rem 0.4rem; font-size: 0.8rem; cursor: pointer; line-height: 1; }
+.btn-icon-sm.btn-del:hover { border-color: #FF4A4A; }
+.mobile-total-bar { display: flex; justify-content: space-between; align-items: center; background: #1A1C1D; border: 1px solid #2A2C2E; border-radius: 10px; padding: 0.7rem 0.85rem; font-size: 0.85rem; color: #8A9096; }
+.mobile-total-bar b { color: #FFF; font-size: 0.95rem; }
+
 /* ─── Mobile ─── */
 @media (max-width: 640px) {
+  .desktop-only-table { display: none; }
+  .mobile-tickets-list { display: flex; }
   .cat-row { grid-template-columns: 130px 1fr 100px; }
   .form-row { grid-template-columns: 1fr; }
   .header-actions { width: 100%; justify-content: flex-end; }
