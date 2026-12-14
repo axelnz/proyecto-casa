@@ -78,7 +78,7 @@ watch(() => route.path, () => {
       </header>
       
       <div class="page-content">
-        <SystemWake v-if="systemUnavailable" @ready="systemReady" />
+        <SystemWake v-if="systemUnavailable" @ready="systemReady" @online="systemUnavailable = false" />
         <!-- Renderiza Dashboard, Users, o lo que venga -->
         <RouterView />
       </div>

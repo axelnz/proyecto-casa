@@ -1,6 +1,6 @@
 # Activación desde la app
 
-El login permite comprobar el servidor y reactivar un proyecto Supabase pausado con un **botón público, sin código de activación**. Cualquier persona con el enlace puede solicitar que se despierte el proyecto. También aparece la comprobación dentro de la app si falla la conexión o una solicitud devuelve un error 5xx. Después de verificar la conexión a la tabla de usuarios, la página vuelve a cargar `/login`, cierra cualquier sesión local anterior y enfoca la contraseña.
+El login permite comprobar el servidor y reactivar un proyecto Supabase pausado con un **botón público, sin código de activación**. Cualquier persona con el enlace puede solicitar que se despierte el proyecto. También aparece la comprobación dentro de la app si falla la conexión o una solicitud devuelve un error 5xx. Al abrir el login, la app consulta el estado sola (solo lectura, hasta 90 segundos mientras Render arranca o una restauración ya está en curso). Si la base está lista, no muestra ningún botón. **Despertar sistema** aparece solo si el proyecto está pausado, si no se pudo confirmar el estado o si falló un intento anterior. Dentro de la app, si la comprobación encuentra la base lista, el aviso se oculta solo. Después de verificar la conexión a la tabla de usuarios, la página vuelve a cargar `/login`, cierra cualquier sesión local anterior y enfoca la contraseña.
 
 Supabase acepta una solicitud de restore y expone estados, pero no un porcentaje de avance. La UI muestra etapas y una barra indeterminada. La espera se limita a cinco minutos por intento. Un timeout no cancela una restauración en curso; el siguiente intento comprueba el estado primero.
 
@@ -56,6 +56,10 @@ npm run build:frontend
 ```
 
 Los tests simulan la API de Supabase; no pausan ni restauran la base real. Para comprobar el despliegue, usar primero el estado actual: debe mostrar listo cuando la conexión a la base funciona. Probar una reactivación real cuando el proyecto esté pausado, verificando que un solo clic sin credenciales llegue a listo antes de recargar. No pausar producción como parte de una prueba automática.
+
+## Evitar la pausa del plan gratis
+
+`.github/workflows/keep-alive.yml` consulta `GET /api/system/status` una vez por día (12:00 UTC). Esa consulta hace un `SELECT` real a la base para que Supabase registre actividad. Solo lee: no despierta ni pausa el proyecto. Si la base no responde `ready`, el run falla y GitHub avisa por mail. En repos públicos, GitHub desactiva los workflows programados después de 60 días sin actividad en el repositorio.
 
 ## Ordenamiento de tablas
 

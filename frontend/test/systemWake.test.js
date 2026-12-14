@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { monitorSystem, waitForRetry } from '../src/utils/systemWake.js';
+import { detectSystem, monitorSystem, waitForRetry } from '../src/utils/systemWake.js';
 
 function scenario(sequence, overrides = {}) {
   let time = 0;
@@ -68,4 +68,51 @@ test('navigation cancellation immediately stops an outstanding retry timer', asy
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
   await assert.rejects(scenario(['paused'], { signal: controller.signal }).run(), { name: 'AbortError' });
+});
+
+function detection(sequence, overrides = {}) {
+  let time = 0;
+  const stages = [];
+  const run = () => detectSystem({
+    getStatus: async () => {
+      const next = sequence.length ? sequence.shift() : 'restoring';
+      if (next instanceof Error) throw next;
+      return { state: next, message: next };
+    },
+    onStatus: status => stages.push(status.state),
+    now: () => time, maxWaitMs: 30000,
+    sleep: async ms => { time += ms; }, ...overrides
+  });
+  return { run, stages };
+}
+
+test('detection settles on ready without any button step or restore', async () => {
+  const f = detection([new Error('network timeout'), 'ready']);
+  assert.equal((await f.run()).state, 'ready');
+  assert.deepEqual(f.stages, ['connecting']);
+});
+
+test('detection reports paused and unavailable so the screen can decide', async () => {
+  assert.equal((await detection(['paused']).run()).state, 'paused');
+  assert.equal((await detection(['unavailable']).run()).state, 'unavailable');
+});
+
+test('detection waits through a restore already in progress', async () => {
+  const f = detection(['restoring', 'checking_database', 'ready']);
+  assert.equal((await f.run()).state, 'ready');
+  assert.deepEqual(f.stages, ['restoring', 'checking_database']);
+});
+
+test('detection never throws for rejected or slow checks: it falls back to unknown', async () => {
+  const denied = Object.assign(new Error('denied'), { response: { status: 429 } });
+  assert.equal((await detection([denied]).run()).state, 'unknown');
+  assert.equal((await detection([]).run()).state, 'unknown');
+  const config = Object.assign(new Error('old server'), { configurationError: true });
+  assert.equal((await detection([config]).run()).state, 'unknown');
+});
+
+test('detection stops when the screen is left', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(detection(['ready'], { signal: controller.signal }).run(), { name: 'AbortError' });
 });

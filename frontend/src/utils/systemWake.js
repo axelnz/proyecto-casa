@@ -13,6 +13,39 @@ export function waitForRetry(ms, signal) {
   });
 }
 
+const TRANSIENT = [502, 503, 504];
+const isTransient = error => !error.configurationError && (!error.response || TRANSIENT.includes(error.response.status));
+
+// Read-only detection when the screen opens: never sends a restore request.
+// Waits while the backend boots (Render) or a restore already runs, and settles on
+// ready, paused or unavailable. Anything it cannot confirm becomes 'unknown'.
+export async function detectSystem({
+  getStatus, onStatus = () => {}, signal,
+  maxWaitMs = 90 * 1000, intervalMs = 5000, now = Date.now, sleep = waitForRetry
+}) {
+  const started = now();
+  while (now() - started < maxWaitMs) {
+    if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+    let status;
+    try {
+      status = await getStatus(signal);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (!isTransient(error)) {
+        return { state: 'unknown', message: 'No pudimos comprobar el sistema. Si no podés ingresar, despertalo.' };
+      }
+      onStatus({ state: 'connecting', message: 'Conectando con el servidor. Puede estar iniciándose…' });
+      await sleep(intervalMs, signal);
+      continue;
+    }
+    if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+    if (['ready', 'paused', 'unavailable'].includes(status.state)) return status;
+    onStatus(status); // restoring / checking_database: keep waiting without a button
+    await sleep(intervalMs, signal);
+  }
+  return { state: 'unknown', message: 'El servidor no respondió a tiempo. Si no podés ingresar, despertá el sistema.' };
+}
+
 // Poll status only. Never repeat login, writes or an uncertain restore request.
 export async function monitorSystem({
   getStatus, restore, onStatus, signal,
