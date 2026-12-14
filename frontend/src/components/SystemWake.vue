@@ -1,14 +1,18 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { getSystemStatus, wakeSystem } from '../api/system';
-import { monitorSystem } from '../utils/systemWake';
+import { detectSystem, monitorSystem } from '../utils/systemWake';
 
-const emit = defineEmits(['busy', 'ready']);
+// busy: a wake is running. ready: a wake finished. online: the check found it already up.
+const emit = defineEmits(['busy', 'ready', 'online']);
 const state = ref('checking');
-const message = ref('Comprobando disponibilidad…');
+const message = ref('Comprobando si el sistema está activo…');
 const error = ref('');
 const busy = ref(false);
 let controller;
+
+// The button appears only when the system needs waking (or a wake failed and can be retried).
+const needsWake = computed(() => busy.value || !!error.value || ['paused', 'unknown'].includes(state.value));
 
 const steps = ['Conectar al servidor', 'Activar la base', 'Verificar acceso'];
 const currentStep = computed(() => state.value === 'ready' ? 3
@@ -23,11 +27,11 @@ onMounted(async () => {
   controller = new AbortController();
   const signal = controller.signal;
   try {
-    updateStatus(await getSystemStatus(signal));
+    const status = await detectSystem({ getStatus: getSystemStatus, onStatus: updateStatus, signal });
+    updateStatus(status);
+    if (status.state === 'ready') emit('online');
   } catch {
-    if (signal.aborted) return;
-    state.value = 'unknown';
-    message.value = 'Si no podés ingresar, comprobá o despertá el sistema.';
+    // Only cancellation reaches here: the screen was left.
   }
 });
 
@@ -73,9 +77,9 @@ onBeforeUnmount(() => controller?.abort());
       </ol>
       <p class="wake-hint">Puede tardar unos minutos. El servicio no informa un porcentaje exacto.</p>
     </template>
-    <form @submit.prevent="start">
+    <form v-if="needsWake" @submit.prevent="start">
       <button type="submit" class="wake-button" :disabled="busy">
-        {{ busy ? 'Levantando sistema…' : state === 'ready' ? 'Comprobar sistema' : 'Despertar sistema' }}
+        {{ busy ? 'Levantando sistema…' : 'Despertar sistema' }}
       </button>
     </form>
     <p v-if="error" class="wake-error" role="alert">{{ error }}</p>
